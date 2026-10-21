@@ -14,6 +14,7 @@ import {
   fileOpsTool,
   gitTool,
   htmlEntitiesTool,
+  htmlRenderTool,
   httpStatusTool,
   jqTool,
   jwtDecoderTool,
@@ -59,6 +60,7 @@ registry.register(permissionTool)
 registry.register(timestampTool)
 registry.register(portTool)
 registry.register(mermaidTool)
+registry.register(htmlRenderTool)
 registry.register(regexTool)
 registry.register(textProcessTool)
 registry.register(fileOpsTool)
