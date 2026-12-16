@@ -7,6 +7,12 @@ export function QrCodeConsole() {
   const [tab, setTab] = useState('generate')
   const [text, setText] = useState('')
   const [preview, setPreview] = useState('')
+  const [foreground, setForeground] = useState('#111827')
+  const [background, setBackground] = useState('#ffffff')
+  const [frame, setFrame] = useState<'none' | 'border' | 'label'>('none')
+  const [logo, setLogo] = useState<File | null>(null)
+  const [logoError, setLogoError] = useState('')
+  const [dragging, setDragging] = useState(false)
   const [generateError, setGenerateError] = useState('')
   const [result, setResult] = useState('')
   const [decodeError, setDecodeError] = useState('')
@@ -18,17 +24,22 @@ export function QrCodeConsole() {
     setPreview('')
     setGenerateError('')
     if (text)
-      generateQr(text)
+      generateQr(text, { foreground, background, frame, logo })
         .then((url) => {
           if (active) setPreview(url)
         })
-        .catch(() => {
-          if (active) setGenerateError('Text is too long to fit in a QR code.')
+        .catch((error: unknown) => {
+          if (active)
+            setGenerateError(
+              error instanceof Error
+                ? error.message
+                : 'Could not generate this QR code.',
+            )
         })
     return () => {
       active = false
     }
-  }, [text])
+  }, [text, foreground, background, frame, logo])
 
   async function decode(file: Blob) {
     const id = ++request.current
@@ -36,6 +47,8 @@ export function QrCodeConsole() {
     setDecodeError('')
     setStatus('Reading image…')
     try {
+      if (!file.type.startsWith('image/') || file.size > 10 * 1024 * 1024)
+        throw new Error('Select an image file under 10 MB.')
       const value = await decodeQrImage(file)
       if (id === request.current) {
         setResult(value)
@@ -50,6 +63,21 @@ export function QrCodeConsole() {
       }
     }
   }
+
+  useEffect(() => {
+    function handlePaste(event: ClipboardEvent) {
+      if (tab !== 'decode') return
+      const image = Array.from(event.clipboardData?.items ?? [])
+        .find((item) => item.type.startsWith('image/'))
+        ?.getAsFile()
+      if (image) {
+        event.preventDefault()
+        void decode(image)
+      }
+    }
+    window.addEventListener('paste', handlePaste)
+    return () => window.removeEventListener('paste', handlePaste)
+  })
 
   async function pasteImage() {
     try {
@@ -90,19 +118,7 @@ export function QrCodeConsole() {
   }
 
   return (
-    <div
-      className="mx-auto w-full max-w-3xl space-y-4 p-4"
-      onPaste={(event) => {
-        const image = Array.from(event.clipboardData.items)
-          .find((item) => item.type.startsWith('image/'))
-          ?.getAsFile()
-        if (image) {
-          event.preventDefault()
-          setTab('decode')
-          void decode(image)
-        }
-      }}
-    >
+    <div className="mx-auto w-full max-w-3xl space-y-4 p-4">
       <h1 className="text-2xl font-semibold">QR Code</h1>
       <p className="text-muted-foreground text-sm">
         Generate and decode QR codes locally in your browser. Images and text
@@ -124,6 +140,84 @@ export function QrCodeConsole() {
             onChange={(event) => setText(event.target.value)}
             placeholder="Enter text or a URL"
           />
+          <div className="grid gap-4 rounded-lg border p-4 sm:grid-cols-2">
+            <label className="flex items-center justify-between gap-3">
+              QR color{' '}
+              <input
+                aria-label="QR color"
+                type="color"
+                value={foreground}
+                onChange={(event) => setForeground(event.target.value)}
+              />
+            </label>
+            <label className="flex items-center justify-between gap-3">
+              Background color{' '}
+              <input
+                aria-label="Background color"
+                type="color"
+                value={background}
+                onChange={(event) => setBackground(event.target.value)}
+              />
+            </label>
+            <label className="space-y-1">
+              Frame
+              <select
+                aria-label="Frame"
+                className="border-input bg-background block w-full rounded-md border p-2"
+                value={frame}
+                onChange={(event) =>
+                  setFrame(event.target.value as typeof frame)
+                }
+              >
+                <option value="none">None</option>
+                <option value="border">Border</option>
+                <option value="label">Scan me</option>
+              </select>
+            </label>
+            <div className="space-y-1">
+              <label htmlFor="qr-logo" className="block">
+                Logo (optional)
+              </label>
+              <input
+                id="qr-logo"
+                type="file"
+                accept="image/*"
+                className="block w-full text-sm"
+                onChange={(event) => {
+                  const file = event.target.files?.[0]
+                  setLogoError('')
+                  if (
+                    file &&
+                    (!file.type.startsWith('image/') ||
+                      file.size > 2 * 1024 * 1024)
+                  ) {
+                    setLogoError('Select an image file under 2 MB.')
+                    setLogo(null)
+                  } else setLogo(file ?? null)
+                  event.target.value = ''
+                }}
+              />
+              {logo && (
+                <button
+                  type="button"
+                  className="text-sm underline"
+                  onClick={() => setLogo(null)}
+                >
+                  Remove logo ({logo.name})
+                </button>
+              )}
+              {logoError && (
+                <p role="alert" className="text-destructive text-sm">
+                  {logoError}
+                </p>
+              )}
+            </div>
+          </div>
+          <p className="text-muted-foreground text-sm">
+            Use a dark QR color on a light background. Logos and frames can
+            affect scanning; test the downloaded code on different devices and
+            at its final size.
+          </p>
           {generateError && (
             <p role="alert" className="text-destructive">
               {generateError}
@@ -154,26 +248,57 @@ export function QrCodeConsole() {
           )}
         </TabsContent>
         <TabsContent value="decode" className="space-y-4">
-          <label htmlFor="qr-image" className="block font-medium">
-            Select an image
-          </label>
-          <input
-            id="qr-image"
-            type="file"
-            accept="image/*"
-            className="block w-full text-sm"
-            onChange={(event) => {
-              const file = event.target.files?.[0]
-              if (file) void decode(file)
-              event.target.value = ''
+          <div
+            className={`space-y-3 rounded-lg border-2 border-dashed p-6 text-center ${dragging ? 'border-primary bg-accent' : 'border-input'}`}
+            onDragOver={(event) => {
+              event.preventDefault()
+              setDragging(true)
             }}
-          />
-          <p className="text-muted-foreground text-sm">
-            Or paste an image from your clipboard.
-          </p>
-          <Button variant="outline" onClick={() => void pasteImage()}>
-            Paste image
-          </Button>
+            onDragLeave={(event) => {
+              if (
+                !event.currentTarget.contains(
+                  event.relatedTarget as Node | null,
+                )
+              )
+                setDragging(false)
+            }}
+            onDrop={(event) => {
+              event.preventDefault()
+              setDragging(false)
+              const file = event.dataTransfer.files.item(0)
+              if (file) void decode(file)
+            }}
+          >
+            <p className="font-medium">Drop a QR image here</p>
+            <p className="text-muted-foreground text-sm">
+              Or press <kbd className="rounded border px-1">Ctrl</kbd> +{' '}
+              <kbd className="rounded border px-1">V</kbd> /{' '}
+              <kbd className="rounded border px-1">⌘</kbd> +{' '}
+              <kbd className="rounded border px-1">V</kbd> to paste an image
+            </p>
+            <label
+              htmlFor="qr-image"
+              className="inline-block cursor-pointer rounded-md border px-4 py-2 text-sm font-medium"
+            >
+              Select an image
+            </label>
+            <input
+              id="qr-image"
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                if (file) void decode(file)
+                event.target.value = ''
+              }}
+            />
+            <div>
+              <Button variant="outline" onClick={() => void pasteImage()}>
+                Paste image
+              </Button>
+            </div>
+          </div>
           {decodeError && (
             <p role="alert" className="text-destructive">
               {decodeError}
