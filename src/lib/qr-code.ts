@@ -5,11 +5,13 @@ import {
   QRCodeReader,
   RGBLuminanceSource,
 } from '@zxing/library'
+import { qrFrames } from './qr-frames'
+import type { QrFrameId } from './qr-frames'
 
 export interface QrOptions {
   foreground: string
   background: string
-  frame: 'none' | 'border' | 'label'
+  frame: QrFrameId
   logo: Blob | null
 }
 
@@ -18,15 +20,17 @@ export async function generateQr(
   options: QrOptions,
 ): Promise<string> {
   const size = 512
+  const frame = qrFrames.find((preset) => preset.id === options.frame)
+  if (!frame) throw new Error('Unknown QR frame.')
   const canvas = document.createElement('canvas')
   canvas.width = size
-  canvas.height = options.frame === 'label' ? 566 : size
+  canvas.height = size + frame.top + frame.bottom
   const context = canvas.getContext('2d')
   if (!context) throw new Error('Canvas is not available in this browser.')
   context.fillStyle = options.background
   context.fillRect(0, 0, canvas.width, canvas.height)
   // Keep the four-module quiet zone even when a frame is selected.
-  const inset = options.frame === 'none' ? 0 : 12
+  const inset = frame.inset
   const qrCanvas = document.createElement('canvas')
   await QRCode.toCanvas(qrCanvas, text, {
     errorCorrectionLevel: 'H',
@@ -34,7 +38,7 @@ export async function generateQr(
     width: size - inset * 2,
     color: { dark: options.foreground, light: options.background },
   })
-  context.drawImage(qrCanvas, inset, inset)
+  context.drawImage(qrCanvas, inset, frame.top + inset)
   if (options.logo) {
     let bitmap: ImageBitmap
     try {
@@ -49,14 +53,19 @@ export async function generateQr(
       const plate = 92
       const logoSize = 76
       context.fillStyle = options.background
-      context.fillRect((size - plate) / 2, (size - plate) / 2, plate, plate)
+      context.fillRect(
+        (size - plate) / 2,
+        frame.top + (size - plate) / 2,
+        plate,
+        plate,
+      )
       const scale = Math.min(logoSize / bitmap.width, logoSize / bitmap.height)
       const width = bitmap.width * scale
       const height = bitmap.height * scale
       context.drawImage(
         bitmap,
         (size - width) / 2,
-        (size - height) / 2,
+        frame.top + (size - height) / 2,
         width,
         height,
       )
@@ -64,20 +73,7 @@ export async function generateQr(
       bitmap.close()
     }
   }
-  if (options.frame !== 'none') {
-    context.strokeStyle = options.foreground
-    context.lineWidth = 6
-    context.strokeRect(3, 3, size - 6, size - 6)
-  }
-  if (options.frame === 'label') {
-    context.fillStyle = options.foreground
-    context.fillRect(0, size, size, 54)
-    context.fillStyle = options.background
-    context.font = 'bold 24px sans-serif'
-    context.textAlign = 'center'
-    context.textBaseline = 'middle'
-    context.fillText('SCAN ME', size / 2, size + 27)
-  }
+  frame.draw(context, options.foreground, options.background)
   const pixels = context.getImageData(0, 0, canvas.width, canvas.height)
   try {
     if (decodeQrPixels(pixels.data, pixels.width, pixels.height) !== text)
