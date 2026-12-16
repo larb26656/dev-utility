@@ -34,6 +34,7 @@ import {
   stringEscapeTool,
   systemTool,
   tailwindTool,
+  textDiffTool,
   textProcessTool,
   textSizeTool,
   timestampTool,
@@ -84,5 +85,6 @@ registry.register(cidrTool)
 registry.register(eisenhowerTool)
   registry.register(satirTool)
 registry.register(textSizeTool)
+registry.register(textDiffTool)
 
 export { registry }
