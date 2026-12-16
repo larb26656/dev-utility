@@ -1,6 +1,7 @@
 import type { GeneratorTool } from './generator'
 import type {
   NWayTransformerTool,
+  OneToManyTransformerTool,
   OneWayTransformerTool,
   TwoWayTransformerTool,
 } from './transformer'
@@ -35,5 +36,10 @@ export type TransformerTool =
   | OneWayTransformerTool<any, any>
   | TwoWayTransformerTool<any, any>
   | NWayTransformerTool<any, any>
+  | OneToManyTransformerTool
 
-export type Tool = GeneratorTool<any> | TransformerTool | FreeStyleTool | SnippetTool
+export type Tool =
+  | GeneratorTool<any>
+  | TransformerTool
+  | FreeStyleTool
+  | SnippetTool

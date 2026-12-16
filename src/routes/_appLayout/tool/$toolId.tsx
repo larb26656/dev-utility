@@ -1,7 +1,10 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { z } from 'zod'
 import { useEffect } from 'react'
-import type { NWayTransformerInstance } from '@/lib/tools/transformer'
+import type {
+  NWayTransformerInstance,
+  OneToManyTransformerInstance,
+} from '@/lib/tools/transformer'
 import { GeneratorConsole } from '@/components/tool/console/GeneratorConsole'
 import { TransformerConsole } from '@/components/tool/console/TransformerConsole'
 import { SnippetConsole } from '@/components/tool/console/SnippetConsole'
@@ -9,6 +12,7 @@ import { registry } from '@/lib/extensions/tools/register'
 import { createGeneratorInstance } from '@/lib/tools/generator'
 import { createTransformerInstance } from '@/lib/tools/transformer'
 import { createSnippetInstance } from '@/lib/tools/snippet'
+import { OneToManyTransformerConsole } from '@/components/tool/console/OneToManyTransformerConsole'
 import { NWayTransformerConsole } from '@/components/tool/console/NWayTransformerConsole'
 import { useRecentToolsStore } from '@/stores/recentToolsStore'
 
@@ -53,6 +57,15 @@ function RouteComponent() {
   }
 
   const instance = createTransformerInstance(tool)
+  if (tool.transformType === 'one-to-many') {
+    return (
+      <OneToManyTransformerConsole
+        key={toolId}
+        tool={tool}
+        instance={instance as OneToManyTransformerInstance}
+      />
+    )
+  }
   if (tool.transformType === 'n-way') {
     return (
       <NWayTransformerConsole

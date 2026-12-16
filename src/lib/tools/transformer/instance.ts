@@ -1,5 +1,7 @@
 import type { TransformerTool } from '../types'
 import type {
+  OneToManyTransformerInstance,
+  OneToManyTransformerTool,
   OneWayTransformerTool,
   TransformerInstance,
   TwoWayTransformerTool,
@@ -101,6 +103,29 @@ function createNWayInstance<TFormat extends Record<string, any>, TIntermediate>(
   }
 }
 
+function createOneToManyInstance(
+  def: OneToManyTransformerTool,
+): OneToManyTransformerInstance {
+  const formats = Object.keys(def.converters)
+  if (!formats.length)
+    throw new Error('At least one output converter is required')
+  let format = formats[0]
+  return {
+    type: 'one-to-many',
+    canSwap: false,
+    getInputLabel: () => def.inputLabel,
+    getOutputLabel: () => format,
+    getFormats: () => formats,
+    getOutputFormat: () => format,
+    setOutputFormat: (value) => {
+      if (!Object.hasOwn(def.converters, value))
+        throw new Error('Unknown output format')
+      format = value
+    },
+    convert: async (input) => String(await def.converters[format](input)),
+  }
+}
+
 export function createTransformerInstance(
   def: TransformerTool,
 ): TransformerInstance {
@@ -109,6 +134,8 @@ export function createTransformerInstance(
       return createOneWayInstace(def)
     case 'two-way':
       return createTwoWayInstance(def)
+    case 'one-to-many':
+      return createOneToManyInstance(def)
     case 'n-way':
       return createNWayInstance(def)
     default:

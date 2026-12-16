@@ -1,5 +1,6 @@
 import type {
   NWayTransformerTool,
+  OneToManyTransformerTool,
   OneWayTransformerTool,
   TwoWayTransformerTool,
 } from './types'
@@ -42,4 +43,10 @@ export function createNWayTransformerTool<
       return input.transformers[outputType].fromIR(ir)
     },
   }
+}
+
+export function createOneToManyTransformerTool(
+  input: Omit<OneToManyTransformerTool, 'type' | 'transformType'>,
+): OneToManyTransformerTool {
+  return { ...input, type: 'transformer', transformType: 'one-to-many' }
 }
