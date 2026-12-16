@@ -1,7 +1,39 @@
 import { useEffect, useRef, useState } from 'react'
+import type { QrFrame, QrFrameId } from '@/lib/qr-frames'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { decodeQrImage, generateQr } from '@/lib/qr-code'
+import { qrFrames } from '@/lib/qr-frames'
+
+function FrameThumbnail({ frame }: { frame: QrFrame }) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const ctx = canvas.current?.getContext('2d')
+    if (!ctx) return
+    ctx.canvas.width = 512
+    ctx.canvas.height = 512 + frame.top + frame.bottom
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+    ctx.fillStyle = '#111827'
+    // A schematic QR symbol makes the frame artwork easy to compare.
+    for (let y = 0; y < 9; y++)
+      for (let x = 0; x < 9; x++)
+        if (
+          (x * 7 + y * 11 + x * y) % 3 === 0 ||
+          ((x < 3 || x > 5) && y < 3) ||
+          (x < 3 && y > 5)
+        )
+          ctx.fillRect(112 + x * 32, frame.top + 112 + y * 32, 26, 26)
+    frame.draw(ctx, '#111827', '#ffffff')
+  }, [frame])
+  return (
+    <canvas
+      ref={canvas}
+      aria-hidden="true"
+      className="h-16 w-14 object-contain"
+    />
+  )
+}
 
 export function QrCodeConsole() {
   const [tab, setTab] = useState('generate')
@@ -9,7 +41,7 @@ export function QrCodeConsole() {
   const [preview, setPreview] = useState('')
   const [foreground, setForeground] = useState('#111827')
   const [background, setBackground] = useState('#ffffff')
-  const [frame, setFrame] = useState<'none' | 'border' | 'label'>('none')
+  const [frame, setFrame] = useState<QrFrameId>('none')
   const [logo, setLogo] = useState<File | null>(null)
   const [logoError, setLogoError] = useState('')
   const [dragging, setDragging] = useState(false)
@@ -159,21 +191,29 @@ export function QrCodeConsole() {
                 onChange={(event) => setBackground(event.target.value)}
               />
             </label>
-            <label className="space-y-1">
-              Frame
-              <select
-                aria-label="Frame"
-                className="border-input bg-background block w-full rounded-md border p-2"
-                value={frame}
-                onChange={(event) =>
-                  setFrame(event.target.value as typeof frame)
-                }
-              >
-                <option value="none">None</option>
-                <option value="border">Border</option>
-                <option value="label">Scan me</option>
-              </select>
-            </label>
+            <fieldset className="space-y-2 sm:col-span-2">
+              <legend className="font-medium">Frame</legend>
+              <div className="flex flex-wrap gap-2">
+                {qrFrames.map((preset) => (
+                  <label
+                    key={preset.id}
+                    className={`focus-within:ring-ring focus-within:ring-2 flex w-24 cursor-pointer flex-col items-center gap-1 rounded-md border p-2 text-center text-xs ${frame === preset.id ? 'border-primary ring-2 ring-primary' : 'border-input'}`}
+                  >
+                    <input
+                      type="radio"
+                      aria-label={preset.name}
+                      name="qr-frame"
+                      value={preset.id}
+                      checked={frame === preset.id}
+                      onChange={() => setFrame(preset.id)}
+                      className="sr-only"
+                    />
+                    <FrameThumbnail frame={preset} />
+                    {preset.name}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
             <div className="space-y-1">
               <label htmlFor="qr-logo" className="block">
                 Logo (optional)
