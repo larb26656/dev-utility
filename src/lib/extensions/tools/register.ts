@@ -27,6 +27,7 @@ import {
   permissionTool,
   portTool,
   postgresqlTool,
+  qrCodeTool,
   regexTool,
   satirTool,
   sha256Tool,
@@ -57,6 +58,7 @@ registry.register(jwtDecoderTool)
 registry.register(colorTool)
 registry.register(cronTool)
 registry.register(permissionTool)
+registry.register(qrCodeTool)
 registry.register(timestampTool)
 registry.register(portTool)
 registry.register(mermaidTool)
@@ -82,7 +84,7 @@ registry.register(asciiTableTool)
 registry.register(tailwindTool)
 registry.register(cidrTool)
 registry.register(eisenhowerTool)
-  registry.register(satirTool)
+registry.register(satirTool)
 registry.register(textSizeTool)
 
 export { registry }
