@@ -2,36 +2,25 @@ import { useEffect, useRef, useState } from 'react'
 import type { QrFrame, QrFrameId } from '@/lib/qr-frames'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { decodeQrImage, generateQr } from '@/lib/qr-code'
+import { captureQr, decodeQrImage, generateQr } from '@/lib/qr-code'
 import { qrFrames } from '@/lib/qr-frames'
 
 function FrameThumbnail({ frame }: { frame: QrFrame }) {
-  const canvas = useRef<HTMLCanvasElement>(null)
-  useEffect(() => {
-    const ctx = canvas.current?.getContext('2d')
-    if (!ctx) return
-    ctx.canvas.width = 512
-    ctx.canvas.height = 512 + frame.top + frame.bottom
-    ctx.fillStyle = '#ffffff'
-    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height)
-    ctx.fillStyle = '#111827'
-    // A schematic QR symbol makes the frame artwork easy to compare.
-    for (let y = 0; y < 9; y++)
-      for (let x = 0; x < 9; x++)
-        if (
-          (x * 7 + y * 11 + x * y) % 3 === 0 ||
-          ((x < 3 || x > 5) && y < 3) ||
-          (x < 3 && y > 5)
-        )
-          ctx.fillRect(112 + x * 32, frame.top + 112 + y * 32, 26, 26)
-    frame.draw(ctx, '#111827', '#ffffff')
-  }, [frame])
+  const Frame = frame.component
   return (
-    <canvas
-      ref={canvas}
-      aria-hidden="true"
-      className="h-16 w-14 object-contain"
-    />
+    <div aria-hidden="true" className="w-14">
+      <Frame foreground="#111827" background="#ffffff">
+        <div className="aspect-square bg-white p-2">
+          <div
+            className="h-full w-full"
+            style={{
+              background:
+                'repeating-conic-gradient(#111827 0% 25%, white 0% 50%) 0 0 / 8px 8px',
+            }}
+          />
+        </div>
+      </Frame>
+    </div>
   )
 }
 
@@ -39,6 +28,8 @@ export function QrCodeConsole() {
   const [tab, setTab] = useState('generate')
   const [text, setText] = useState('')
   const [preview, setPreview] = useState('')
+  const [exportUrl, setExportUrl] = useState('')
+  const frameRef = useRef<HTMLDivElement>(null)
   const [foreground, setForeground] = useState('#111827')
   const [background, setBackground] = useState('#ffffff')
   const [frame, setFrame] = useState<QrFrameId>('none')
@@ -54,9 +45,10 @@ export function QrCodeConsole() {
   useEffect(() => {
     let active = true
     setPreview('')
+    setExportUrl('')
     setGenerateError('')
     if (text)
-      generateQr(text, { foreground, background, frame, logo })
+      generateQr(text, { foreground, background, logo })
         .then((url) => {
           if (active) setPreview(url)
         })
@@ -71,7 +63,44 @@ export function QrCodeConsole() {
     return () => {
       active = false
     }
-  }, [text, foreground, background, frame, logo])
+  }, [text, foreground, background, logo])
+
+  useEffect(() => {
+    let active = true
+    setExportUrl('')
+    if (preview && frameRef.current) {
+      const image = frameRef.current.querySelector('img')
+      const capture = () => {
+        if (!frameRef.current) return
+        void captureQr(frameRef.current, text)
+          .then((url) => {
+            if (active) {
+              setExportUrl(url)
+              setGenerateError('')
+            }
+          })
+          .catch((error: unknown) => {
+            if (active)
+              setGenerateError(
+                error instanceof Error
+                  ? error.message
+                  : 'Could not export this QR code.',
+              )
+          })
+      }
+      if (image?.complete) capture()
+      else image?.addEventListener('load', capture, { once: true })
+      return () => {
+        active = false
+        image?.removeEventListener('load', capture)
+      }
+    }
+    return () => {
+      active = false
+    }
+  }, [preview, frame, foreground, background, text])
+
+  const Frame = qrFrames.find((preset) => preset.id === frame)!.component
 
   async function decode(file: Blob) {
     const id = ++request.current
@@ -139,7 +168,7 @@ export function QrCodeConsole() {
 
   async function copyImage() {
     try {
-      const blob = await (await fetch(preview)).blob()
+      const blob = await (await fetch(exportUrl)).blob()
       await navigator.clipboard.write([
         new ClipboardItem({ 'image/png': blob }),
       ])
@@ -265,20 +294,25 @@ export function QrCodeConsole() {
           )}
           {preview && (
             <div className="space-y-4">
-              <img
-                src={preview}
-                alt="Generated QR code"
-                className="h-auto w-64 max-w-full rounded border bg-white"
-              />
+              <div ref={frameRef} className="w-64 max-w-full">
+                <Frame foreground={foreground} background={background}>
+                  <img
+                    src={preview}
+                    alt="Generated QR code"
+                    className="block h-auto w-full"
+                  />
+                </Frame>
+              </div>
               <div className="flex flex-wrap gap-2">
-                <Button asChild>
-                  <a href={preview} download="qr-code.png">
+                <Button asChild disabled={!exportUrl}>
+                  <a href={exportUrl || undefined} download="qr-code.png">
                     Download PNG
                   </a>
                 </Button>
                 {typeof ClipboardItem !== 'undefined' &&
                   'clipboard' in navigator &&
-                  'write' in navigator.clipboard && (
+                  'write' in navigator.clipboard &&
+                  exportUrl && (
                     <Button variant="outline" onClick={() => void copyImage()}>
                       Copy image
                     </Button>
