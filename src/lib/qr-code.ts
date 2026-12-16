@@ -6,12 +6,88 @@ import {
   RGBLuminanceSource,
 } from '@zxing/library'
 
-export function generateQr(text: string) {
-  return QRCode.toDataURL(text, {
-    errorCorrectionLevel: 'M',
+export interface QrOptions {
+  foreground: string
+  background: string
+  frame: 'none' | 'border' | 'label'
+  logo: Blob | null
+}
+
+export async function generateQr(
+  text: string,
+  options: QrOptions,
+): Promise<string> {
+  const size = 512
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = options.frame === 'label' ? 566 : size
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('Canvas is not available in this browser.')
+  context.fillStyle = options.background
+  context.fillRect(0, 0, canvas.width, canvas.height)
+  // Keep the four-module quiet zone even when a frame is selected.
+  const inset = options.frame === 'none' ? 0 : 12
+  const qrCanvas = document.createElement('canvas')
+  await QRCode.toCanvas(qrCanvas, text, {
+    errorCorrectionLevel: 'H',
     margin: 4,
-    width: 512,
+    width: size - inset * 2,
+    color: { dark: options.foreground, light: options.background },
   })
+  context.drawImage(qrCanvas, inset, inset)
+  if (options.logo) {
+    let bitmap: ImageBitmap
+    try {
+      bitmap = await createImageBitmap(options.logo)
+    } catch {
+      throw new Error(
+        'Could not read the logo. Please select a valid image file.',
+      )
+    }
+    try {
+      // Limit the backing plate to 18% of the image and preserve aspect ratio.
+      const plate = 92
+      const logoSize = 76
+      context.fillStyle = options.background
+      context.fillRect((size - plate) / 2, (size - plate) / 2, plate, plate)
+      const scale = Math.min(logoSize / bitmap.width, logoSize / bitmap.height)
+      const width = bitmap.width * scale
+      const height = bitmap.height * scale
+      context.drawImage(
+        bitmap,
+        (size - width) / 2,
+        (size - height) / 2,
+        width,
+        height,
+      )
+    } finally {
+      bitmap.close()
+    }
+  }
+  if (options.frame !== 'none') {
+    context.strokeStyle = options.foreground
+    context.lineWidth = 6
+    context.strokeRect(3, 3, size - 6, size - 6)
+  }
+  if (options.frame === 'label') {
+    context.fillStyle = options.foreground
+    context.fillRect(0, size, size, 54)
+    context.fillStyle = options.background
+    context.font = 'bold 24px sans-serif'
+    context.textAlign = 'center'
+    context.textBaseline = 'middle'
+    context.fillText('SCAN ME', size / 2, size + 27)
+  }
+  const pixels = context.getImageData(0, 0, canvas.width, canvas.height)
+  try {
+    if (decodeQrPixels(pixels.data, pixels.width, pixels.height) !== text)
+      throw new Error()
+  } catch {
+    throw new Error(
+      'This combination could not be decoded. Try darker foreground, lighter background, or remove the logo.',
+    )
+  }
+  return canvas.toDataURL('image/png')
 }
 
 export function decodeQrPixels(
