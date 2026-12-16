@@ -36,6 +36,7 @@
     "diff": "^9.0.0",
     "fast-xml-parser": "^5.3.3",
     "fuse.js": "^7.5.0",
+    "html-to-image": "^1.11.13",
     "jwt-decode": "^4.0.0",
     "lucide-react": "^0.545.0",
     "mermaid": "^11.16.1",

@@ -5,40 +5,29 @@ import {
   QRCodeReader,
   RGBLuminanceSource,
 } from '@zxing/library'
-import { qrFrames } from './qr-frames'
-import type { QrFrameId } from './qr-frames'
+import { toCanvas } from 'html-to-image'
 
 export interface QrOptions {
   foreground: string
   background: string
-  frame: QrFrameId
   logo: Blob | null
 }
 
+/** Render only the QR symbol; its four-module quiet zone stays inside the image. */
 export async function generateQr(
   text: string,
   options: QrOptions,
 ): Promise<string> {
   const size = 512
-  const frame = qrFrames.find((preset) => preset.id === options.frame)
-  if (!frame) throw new Error('Unknown QR frame.')
   const canvas = document.createElement('canvas')
-  canvas.width = size
-  canvas.height = size + frame.top + frame.bottom
-  const context = canvas.getContext('2d')
-  if (!context) throw new Error('Canvas is not available in this browser.')
-  context.fillStyle = options.background
-  context.fillRect(0, 0, canvas.width, canvas.height)
-  // Keep the four-module quiet zone even when a frame is selected.
-  const inset = frame.inset
-  const qrCanvas = document.createElement('canvas')
-  await QRCode.toCanvas(qrCanvas, text, {
+  await QRCode.toCanvas(canvas, text, {
     errorCorrectionLevel: 'H',
     margin: 4,
-    width: size - inset * 2,
+    width: size,
     color: { dark: options.foreground, light: options.background },
   })
-  context.drawImage(qrCanvas, inset, frame.top + inset)
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('Canvas is not available in this browser.')
   if (options.logo) {
     let bitmap: ImageBitmap
     try {
@@ -49,23 +38,16 @@ export async function generateQr(
       )
     }
     try {
-      // Limit the backing plate to 18% of the image and preserve aspect ratio.
       const plate = 92
-      const logoSize = 76
-      context.fillStyle = options.background
-      context.fillRect(
-        (size - plate) / 2,
-        frame.top + (size - plate) / 2,
-        plate,
-        plate,
-      )
-      const scale = Math.min(logoSize / bitmap.width, logoSize / bitmap.height)
+      const scale = Math.min(76 / bitmap.width, 76 / bitmap.height)
       const width = bitmap.width * scale
       const height = bitmap.height * scale
+      context.fillStyle = options.background
+      context.fillRect((size - plate) / 2, (size - plate) / 2, plate, plate)
       context.drawImage(
         bitmap,
         (size - width) / 2,
-        frame.top + (size - height) / 2,
+        (size - height) / 2,
         width,
         height,
       )
@@ -73,7 +55,23 @@ export async function generateQr(
       bitmap.close()
     }
   }
-  frame.draw(context, options.foreground, options.background)
+  return canvas.toDataURL('image/png')
+}
+
+/** Capture the actual displayed frame, including its computed styles and local image. */
+export async function captureQr(
+  element: HTMLElement,
+  text: string,
+): Promise<string> {
+  await document.fonts.ready
+  const width = element.getBoundingClientRect().width
+  if (!width) throw new Error('Could not capture the QR preview.')
+  const canvas = await toCanvas(element, {
+    pixelRatio: 512 / width,
+    cacheBust: false,
+  })
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('Canvas is not available in this browser.')
   const pixels = context.getImageData(0, 0, canvas.width, canvas.height)
   try {
     if (decodeQrPixels(pixels.data, pixels.width, pixels.height) !== text)

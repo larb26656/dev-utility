@@ -11,6 +11,7 @@ import { decodeQrImage, generateQr } from '@/lib/qr-code'
 import { qrFrames } from '@/lib/qr-frames'
 
 vi.mock('@/lib/qr-code', () => ({
+  captureQr: vi.fn().mockResolvedValue('data:image/png;base64,export'),
   generateQr: vi.fn().mockResolvedValue('data:image/png;base64,abc'),
   decodeQrImage: vi.fn().mockResolvedValue('สวัสดี'),
 }))
@@ -26,26 +27,24 @@ describe('QR code tool', () => {
       target: { value: 'hello' },
     })
     expect(await screen.findByAltText('Generated QR code')).toBeTruthy()
-    expect(screen.getByText('Download PNG').getAttribute('href')).toBe(
-      screen.getByAltText('Generated QR code').getAttribute('src'),
+    fireEvent.load(screen.getByAltText('Generated QR code'))
+    await waitFor(() =>
+      expect(screen.getByText('Download PNG').getAttribute('href')).toBe(
+        'data:image/png;base64,export',
+      ),
     )
     expect(screen.getByText('Download PNG').getAttribute('download')).toBe(
       'qr-code.png',
     )
   })
-  it('offers every registered frame and passes its id to the renderer', async () => {
+  it('offers every registered frame', () => {
     render(<QrCodeConsole />)
-    fireEvent.change(screen.getByLabelText('Text or URL'), {
-      target: { value: 'hello' },
-    })
     for (const frame of qrFrames) {
       fireEvent.click(screen.getByRole('radio', { name: frame.name }))
-      await waitFor(() =>
-        expect(generateQr).toHaveBeenLastCalledWith(
-          'hello',
-          expect.objectContaining({ frame: frame.id }),
-        ),
-      )
+      expect(
+        screen.getByRole<HTMLInputElement>('radio', { name: frame.name })
+          .checked,
+      ).toBe(true)
     }
   })
   it('shows decoded text from a selected image', async () => {
@@ -75,7 +74,7 @@ describe('QR code tool', () => {
     await waitFor(() =>
       expect(generateQr).toHaveBeenLastCalledWith(
         'hello',
-        expect.objectContaining({ frame: 'label', foreground: '#123456' }),
+        expect.objectContaining({ foreground: '#123456' }),
       ),
     )
   })
