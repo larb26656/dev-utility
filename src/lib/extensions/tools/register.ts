@@ -28,6 +28,7 @@ import {
   permissionTool,
   portTool,
   postgresqlTool,
+  qrCodeTool,
   regexTool,
   satirTool,
   sha256Tool,
@@ -60,6 +61,7 @@ registry.register(jwtDecoderTool)
 registry.register(colorTool)
 registry.register(cronTool)
 registry.register(permissionTool)
+registry.register(qrCodeTool)
 registry.register(timestampTool)
 registry.register(portTool)
 registry.register(mermaidTool)
