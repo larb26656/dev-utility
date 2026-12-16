@@ -17,6 +17,7 @@ import {
   htmlRenderTool,
   httpStatusTool,
   jqTool,
+  jsonToCodeTool,
   jwtDecoderTool,
   kubectlTool,
   loremTool,
@@ -51,6 +52,7 @@ registry.register(upperCaseTool)
 registry.register(loremTool)
 registry.register(uuidTool)
 registry.register(dataFormatTool)
+registry.register(jsonToCodeTool)
 registry.register(dockerCliToComposeTool)
 registry.register(caseConverterTool)
 registry.register(jwtDecoderTool)
@@ -82,7 +84,7 @@ registry.register(asciiTableTool)
 registry.register(tailwindTool)
 registry.register(cidrTool)
 registry.register(eisenhowerTool)
-  registry.register(satirTool)
+registry.register(satirTool)
 registry.register(textSizeTool)
 
 export { registry }
