@@ -1,12 +1,16 @@
-import { createFreeStyleTool } from '@/lib/tools/freestyle'
-import { JsonToCodeConsole } from '@/components/tool/console/JsonToCodeConsole'
+import { createOneToManyTransformerTool } from '@/lib/tools/transformer'
 
 type Shape =
   | { kind: 'unknown' | 'null' | 'string' | 'number' | 'boolean' }
   | { kind: 'array'; element: Shape }
   | { kind: 'object'; fields: Map<string, Shape> }
   | { kind: 'union'; types: Array<Shape> }
-export type CodeLanguage = 'TypeScript' | 'Go' | 'Java'
+export type CodeLanguage =
+  | 'TypeScript'
+  | 'Go'
+  | 'Java'
+  | 'Java Record'
+  | 'Java Lombok'
 
 function infer(value: unknown): Shape {
   if (value === null) return { kind: 'null' }
@@ -62,7 +66,7 @@ function identifier(key: string, upper: boolean): string {
   if (upper && !/^\p{Lu}/u.test(name)) name = `Field${name}`
   if (!upper) name = name[0].toLowerCase() + name.slice(1)
   if (
-    /^(class|interface|enum|public|private|protected|static|final|void|int|long|double|boolean|float|short|byte|char|new|return|package|import|default|switch|case|if|else|for|while|do|try|catch|throw|throws|extends|implements|this|super|null|true|false|var|record|yield|sealed|permits)$/u.test(
+    /^(abstract|assert|break|class|const|continue|interface|enum|public|private|protected|static|final|finally|void|int|long|double|boolean|float|short|byte|char|new|return|package|import|default|switch|case|if|else|for|while|do|try|catch|throw|throws|extends|implements|instanceof|native|synchronized|transient|volatile|strictfp|goto|this|super|null|true|false|var|record|yield|sealed|permits|clone|finalize|getClass|hashCode|notify|notifyAll|toString|wait)$/u.test(
       name,
     )
   )
@@ -145,7 +149,10 @@ function javaString(value: string): string {
   }).join('')}"`
 }
 
-function java(shape: Shape): string {
+function java(
+  shape: Shape,
+  style: 'Java' | 'Java Record' | 'Java Lombok',
+): string {
   const declarations: Array<string> = []
   let counter = 0
   function render(node: Shape, root = false): string {
@@ -165,11 +172,20 @@ function java(shape: Shape): string {
       case 'object': {
         const name = root ? 'Root' : `Model${++counter}`
         const used = new Set<string>()
-        const fields = [...node.fields].map(
-          ([key, value]) =>
-            `  @com.fasterxml.jackson.annotation.JsonProperty(${javaString(key)})\n  public ${render(value)} ${unique(identifier(key, false), used)};`,
-        )
-        declarations.push(`class ${name} {\n${fields.join('\n')}\n}`)
+        const fields = [...node.fields].map(([key, value]) => {
+          const type = render(value)
+          const field = unique(identifier(key, false), used)
+          const annotation = `@com.fasterxml.jackson.annotation.JsonProperty(${javaString(key)})`
+          return style === 'Java Record'
+            ? `  ${annotation} ${type} ${field}`
+            : `  ${annotation}\n  ${style === 'Java Lombok' ? 'private' : 'public'} ${type} ${field};`
+        })
+        if (style === 'Java Record')
+          declarations.push(`record ${name}(\n${fields.join(',\n')}\n) {}`)
+        else
+          declarations.push(
+            `${style === 'Java Lombok' ? '@lombok.Data\n@lombok.NoArgsConstructor\n' : ''}class ${name} {\n${fields.join('\n')}\n}`,
+          )
         return name
       }
     }
@@ -185,13 +201,25 @@ export function generateJsonCode(
   const shape = infer(JSON.parse(input) as unknown)
   if (language === 'TypeScript') return `export type Root = ${ts(shape)};`
   if (language === 'Go') return `type Root ${go(shape)}`
-  return java(shape)
+  return java(shape, language)
 }
 
-export const jsonToCodeTool = createFreeStyleTool({
+export const jsonToCodeTool = createOneToManyTransformerTool({
   id: 'json-to-code',
   name: 'JSON to Code',
   category: 'Converter',
-  description: 'Generate TypeScript, Go, or Java models from JSON locally',
-  component: JsonToCodeConsole,
+  description: 'Generate code models from JSON locally',
+  inputLabel: 'JSON input',
+  notes:
+    'Models describe the sample, not a schema. TypeScript properties are optional; empty arrays and mixed values use broad types. Java outputs require Jackson annotations; Java Record requires Java 16 or later. Java Lombok requires Lombok and annotation processing as well as Jackson. Go falls back to a map for unsupported JSON tag names.',
+  defaultInput:
+    '{\n  "name": "Ada",\n  "roles": ["admin", "editor"],\n  "profile": { "active": true }\n}',
+  converters: Object.fromEntries(
+    (['TypeScript', 'Go', 'Java', 'Java Record', 'Java Lombok'] as const).map(
+      (language) => [
+        language,
+        (input: string) => generateJsonCode(input, language),
+      ],
+    ),
+  ),
 })

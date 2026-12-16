@@ -48,3 +48,30 @@ describe('JSON to code', () => {
     )
   })
 })
+
+describe('Java variants', () => {
+  it('generates record components and nested declarations with Jackson mappings', () => {
+    const result = generateJsonCode(
+      '{"wait":null,"a-b":[{"x":1}]}',
+      'Java Record',
+    )
+    expect(result).toContain('record Root(')
+    expect(result).toContain(
+      '@com.fasterxml.jackson.annotation.JsonProperty("wait") Object waitValue',
+    )
+    expect(result).toContain('java.util.List<Model1> aB')
+    expect(result).toContain('record Model1(')
+  })
+  it('generates Lombok models with Jackson mappings and nullable reference types', () => {
+    const result = generateJsonCode(
+      '{"child":{"x":null},"items":[]}',
+      'Java Lombok',
+    )
+    expect(result).toContain('@lombok.Data\n@lombok.NoArgsConstructor')
+    expect(result).toContain('private Model1 child;')
+    expect(result).toContain('private java.util.List<Object> items;')
+    expect(result).toContain(
+      '@com.fasterxml.jackson.annotation.JsonProperty("x")',
+    )
+  })
+})

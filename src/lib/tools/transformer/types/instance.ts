@@ -26,7 +26,16 @@ export interface NWayTransformerInstance extends TransformerInstanceBase {
   setOutputFormat: (value: string) => void
 }
 
+export interface OneToManyTransformerInstance extends TransformerInstanceBase {
+  type: 'one-to-many'
+  canSwap: false
+  getFormats: () => Array<string>
+  getOutputFormat: () => string
+  setOutputFormat: (value: string) => void
+}
+
 export type TransformerInstance =
   | NonSwappableTransformerInstance
   | SwappableTransformerInstance
   | NWayTransformerInstance
+  | OneToManyTransformerInstance
